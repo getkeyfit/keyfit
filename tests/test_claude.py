@@ -11,7 +11,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from keyfit import mcp
+from keyfit import mcp, shim
 from keyfit.adapters import gemini
 from keyfit.adapters.claude import ClaudeAdapter, login_command, own_folder, seed, supervisor
 from keyfit.adapters.google_mcp import GoogleMcpAdapter
@@ -471,3 +471,46 @@ class McpTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class OutsideProjectTests(unittest.TestCase):
+    """[settings] outside_project_mcp_servers: outside every project, Claude loads only those servers."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp()).resolve()
+        self.home = self.tmp / "home"
+        self.home.mkdir()
+        self.env = {"HOME": str(self.home)}
+        (self.home / ".claude.json").write_text(json.dumps({"mcpServers": {
+            "linear_personal": LINEAR, "linear_globex": GLOBEX_LINEAR, "buffer": {"command": "buffer-mcp"},
+            "gtm_cloud_eu": {"command": "gtm"}}}))
+
+    def denied(self, allowed, given=None):
+        settings = mcp.claude_outside_settings(self.env, self.tmp, allowed, given)
+        return sorted(s["serverName"] for s in settings.get("deniedMcpServers", []))
+
+    def test_only_the_listed_servers_and_patterns_load(self):
+        self.assertEqual(self.denied(["linear_personal", "buffer"]), ["gtm_cloud_eu", "linear_globex"])
+        self.assertEqual(self.denied(["linear_*"]), ["buffer", "gtm_cloud_eu"])
+
+    def test_your_own_settings_are_kept(self):
+        settings = mcp.claude_outside_settings(self.env, self.tmp, ["buffer"], json.dumps(
+            {"model": "sonnet", "deniedMcpServers": [{"serverName": "gtm_cloud_eu"}]}))
+        self.assertEqual(settings["model"], "sonnet")
+        self.assertEqual(sorted(s["serverName"] for s in settings["deniedMcpServers"]),
+                         ["gtm_cloud_eu", "linear_globex", "linear_personal"])
+
+    def test_the_shim_adds_settings_only_when_set(self):
+        with mock.patch.object(shim.Path, "cwd", return_value=self.tmp):
+            self.assertEqual(shim.claude_outside(["-p", "hi"], self.env, None), ["-p", "hi"])
+            self.assertEqual(shim.claude_outside(["mcp", "list"], self.env, ["buffer"]), ["mcp", "list"])
+            args = shim.claude_outside(["-p", "hi"], self.env, ["buffer", "linear_*"])
+        self.assertEqual(args[0], "--settings")
+        self.assertEqual(json.loads(args[1]), {"deniedMcpServers": [{"serverName": "gtm_cloud_eu"}]})
+        self.assertEqual(args[2:], ["-p", "hi"])
+
+    def test_the_registry_setting(self):
+        reg = Registry(self.tmp / "registry.toml")
+        self.assertIsNone(reg.outside_project_mcp_servers())
+        reg.data.setdefault("settings", {})["outside_project_mcp_servers"] = ["buffer", 3]
+        self.assertEqual(reg.outside_project_mcp_servers(), ["buffer"])

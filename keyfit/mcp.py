@@ -330,6 +330,19 @@ def claude_settings(project: Project, env: dict, cwd: Path, owners: dict | None 
     return settings
 
 
+def claude_outside_settings(env: dict, cwd: Path, allowed: list[str], given: str | None = None) -> dict:
+    """Claude's --settings for a session outside every project when [settings] outside_project_mcp_servers is set:
+    every server of ~/.claude.json (user and local scope) whose name matches none of *allowed* is denied, added to
+    your own --settings (*given*). Saves the instructions of servers no project needs there; not a safeguard."""
+    denied = list(dict.fromkeys(name for name, _ in claude_servers(env, cwd) if not _matches(name, allowed)))
+    settings = _claude_given(given, cwd, "--settings") if given is not None else {}
+    if denied:
+        theirs = settings.get("deniedMcpServers") if isinstance(settings.get("deniedMcpServers"), list) else []
+        settings["deniedMcpServers"] = theirs + [entry for entry in ({"serverName": name} for name in denied)
+                                                 if entry not in theirs]
+    return settings
+
+
 def _merge(base: dict, over: dict) -> dict:
     """*over* on top of *base*, table by table, as Codex merges its config layers."""
     out = dict(base)

@@ -23,6 +23,7 @@
 
     [settings]
     shared_aws_profiles = ["ci-worker"]
+    outside_project_mcp_servers = ["linear_personal", "buffer"]
 
     [secrets]
     keychain = ["linear-acme"]
@@ -34,7 +35,9 @@ Google Workspace servers of its `google-mcp` account, by name. Everything else
 on a project is a connection, kept as plain data here and interpreted by the
 adapters. `[settings]` holds machine-wide options: `shared_aws_profiles` are
 AWS profiles of tools that serve every project (`aws --profile` with only
-those runs unchanged in any folder). `[secrets]` names the Keychain items Keyfit
+those runs unchanged in any folder); `outside_project_mcp_servers`, when set, are
+the only MCP servers (names or patterns) a Claude session outside every project
+loads. `[secrets]` names the Keychain items Keyfit
 stored itself (service `keyfit`) — names only, never values.
 """
 
@@ -207,6 +210,12 @@ class Registry:
         """AWS profiles that run unchanged in every folder ([settings] shared_aws_profiles, default none)."""
         profiles = self.data.get("settings", {}).get("shared_aws_profiles", [])
         return set(profiles) if isinstance(profiles, list) else set()
+
+    def outside_project_mcp_servers(self) -> list[str] | None:
+        """Name patterns of the only MCP servers a Claude session outside every project loads ([settings]
+        outside_project_mcp_servers), or None when unset: then it loads all of them, as before Keyfit."""
+        value = self.data.get("settings", {}).get("outside_project_mcp_servers")
+        return [v for v in value if isinstance(v, str)] if isinstance(value, list) else None
 
     def set_account(self, kind: str, name: str, data: dict) -> None:
         self.data["accounts"].setdefault(kind, {})[name] = data
