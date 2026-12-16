@@ -251,6 +251,21 @@ def requested_profiles(args: list[str]) -> list[str]:
     return out
 
 
+def claude_outside(args: list[str], env: dict, allowed: list[str] | None) -> list[str]:
+    """Claude outside every project: with [settings] outside_project_mcp_servers, only those MCP servers load. A
+    command (`claude mcp …`) and a ~/.claude.json or --settings Keyfit can't read run unchanged: this only saves tokens."""
+    if allowed is None or subcommand("claude", args, CLAUDE_SUBCOMMANDS):
+        return args
+    given, _, rest = claude_given(args)
+    try:
+        settings = mcp.claude_outside_settings(env, Path.cwd(), allowed, given[-1] if given else None)
+    except mcp.Unreadable:
+        return args
+    if not settings.get("deniedMcpServers") or (given and not given[-1].lstrip().startswith("{") and settings.get("env")):
+        return args
+    return ["--settings", json.dumps(settings)] + rest
+
+
 def adjust_args(tool: str, project: Project, args: list[str], env: dict, cwd: Path,
                 owners: dict | None = None, seen=(), background: bool = False) -> list[str]:
     """*seen*: the shell variables the checks found that the tool must start without (OpenCode's). *background*: Claude
@@ -1503,6 +1518,8 @@ def main(argv: list[str]) -> int:
         if tool == "claude":  # before the checks, and inside a session outside every project too
             background = claude_background(args, env, project, registry)
         if project is None:  # not a registered project: exactly as before Keyfit
+            if tool == "claude":  # except the MCP servers of [settings] outside_project_mcp_servers, when set
+                args = claude_outside(args, env, registry.outside_project_mcp_servers())
             if tool == "codex":
                 args = codex_private(args, env)
             if tool == "wrangler" and is_login_command(tool, args):  # except binding a project's folder elsewhere

@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Fewer MCP servers outside a project.** With `[settings] outside_project_mcp_servers = ["linear_personal", …]`
+  (names or patterns), a Claude session in a folder that isn't registered loads only those servers from
+  `~/.claude.json`; the rest are denied through `--settings`, kept with your own. It saves the instructions every
+  other server sends with each message. Unset, nothing changes. Claude only, for now.
 - **Paradev, as Superset is now called.** Keyfit treats Paradev's folders as it treated Superset's: the PATH line
   puts Paradev's agent wrapper (`~/.paradev/bin`) first and the shims right behind it; Keyfit's checks and
   `KEYFIT_DISABLE=1` skip `~/.paradev/bin` and `~/.paradev-*/bin`; `keyfit doctor` names Paradev's wrapper; and in a
